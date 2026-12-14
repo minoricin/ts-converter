@@ -2,7 +2,9 @@
 
 from pathlib import Path
 from string import Formatter
+import gc
 import tempfile
+import threading
 import time
 import tkinter as tk
 import unittest
@@ -49,7 +51,11 @@ class TestDesktop(unittest.TestCase):
         if self.app._is_converting:
             self.app.cancel_conversion()
             self.wait_until(lambda: not self.app._is_converting)
+        for thread in threading.enumerate():
+            if thread is not threading.main_thread() and thread.daemon:
+                thread.join(timeout=30)
         self.app._on_close()
+        gc.collect()
 
     def wait_until(self, condition):
         deadline = time.monotonic() + 30
