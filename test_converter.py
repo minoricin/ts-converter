@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -303,6 +304,38 @@ class TestTSConverter(unittest.TestCase):
             result = converter.convert(src, dst)
             self.assertTrue(result.success, result.error_message)
             self.assertEqual(result.output_path, dst.with_suffix(".mp4"))
+
+    def test_frozen_prefers_bundled_binaries_over_path(self) -> None:
+        ffmpeg_name = "ffmpeg.exe" if sys.platform == "win32" else "ffmpeg"
+        ffprobe_name = "ffprobe.exe" if sys.platform == "win32" else "ffprobe"
+        with tempfile.TemporaryDirectory() as tmp:
+            exe_dir = Path(tmp).resolve()
+            fake_exe = exe_dir / "TS Converter.exe"
+            fake_exe.write_bytes(b"")
+            bundled_ffmpeg = exe_dir / ffmpeg_name
+            bundled_ffprobe = exe_dir / ffprobe_name
+            bundled_ffmpeg.write_bytes(b"")
+            bundled_ffprobe.write_bytes(b"")
+
+            with (
+                patch.object(sys, "frozen", True, create=True),
+                patch.object(sys, "executable", str(fake_exe)),
+                patch("converter.shutil.which", side_effect=lambda name: f"/path/{name}"),
+            ):
+                self.assertEqual(
+                    find_ffmpeg_binaries(),
+                    (str(bundled_ffmpeg), str(bundled_ffprobe)),
+                )
+
+            with (
+                patch.object(sys, "frozen", False, create=True),
+                patch.object(sys, "executable", str(fake_exe)),
+                patch("converter.shutil.which", side_effect=lambda name: f"/path/{name}"),
+            ):
+                self.assertEqual(
+                    find_ffmpeg_binaries(),
+                    ("/path/ffmpeg", "/path/ffprobe"),
+                )
 
 
 if __name__ == "__main__":

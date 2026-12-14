@@ -5,9 +5,17 @@
 
 Convert local MPEG transport stream recordings (`.ts`, `.mts`, `.m2ts`) to **MP4, MKV, AVI, MOV or WebM**. TS Converter is a Python desktop app with an English and Turkish interface. Your files stay on your computer.
 
+## Download
+
+Windows users can download the ready-to-run ZIP from the [latest release](https://github.com/minoricin/ts-converter/releases/latest), unzip it, and double-click **TS Converter.exe**. No Python or FFmpeg installation is needed.
+
+Windows SmartScreen may show a warning because the executable is unsigned. Click **More info** and then **Run anyway**.
+
+The Windows download bundles FFmpeg under the GPL license. See `FFMPEG-LICENSE.txt` and `FFMPEG-SOURCE.txt` inside the extracted folder for license and source details.
+
 ![TS Converter in English after converting a recording to MP4](docs/ts-converter.png)
 
-## Quick start
+## Run from source
 
 1. Install [Python 3.10 or newer](https://www.python.org/downloads/) with Tkinter. Run `python -m tkinter` to check that Tk opens.
 2. Install [FFmpeg](https://ffmpeg.org/download.html) with both `ffmpeg` and `ffprobe`. Put the executables on your PATH or next to `app.py`. On Windows, the app also checks `C:\ffmpeg\bin`.
@@ -48,9 +56,9 @@ The table shows the encoders used in **Re-encode** mode and for incompatible str
 
 ## Troubleshooting
 
-- **FFmpeg unavailable** — Run `ffmpeg -version` and `ffprobe -version` in a new terminal. If you changed PATH, restart the app.
-- **Unknown encoder** — Run `ffmpeg -encoders` and check that the build includes the encoders listed above.
-- **Conversion failed** — Open **Show log** to review FFmpeg's output. Check free space, file permissions and whether another program has locked the destination. Logs may contain local file paths.
+- **FFmpeg unavailable:** Run `ffmpeg -version` and `ffprobe -version` in a new terminal. If you changed PATH, restart the app.
+- **Unknown encoder:** Run `ffmpeg -encoders` and check that the build includes the encoders listed above.
+- **Conversion failed:** Open **Show log** to review FFmpeg's output. Check free space, file permissions and whether another program has locked the destination. Logs may contain local file paths.
 
 ## Tests
 
@@ -64,4 +72,4 @@ On a Linux machine without a desktop session, use `xvfb-run -a python3 -m unitte
 
 ## License
 
-TS Converter is available under the [MIT License](LICENSE). FFmpeg is installed separately and has its own [licensing terms](https://ffmpeg.org/legal.html).
+TS Converter is available under the [MIT License](LICENSE). The Windows download bundles FFmpeg under the GPL license (see `FFMPEG-LICENSE.txt` and `FFMPEG-SOURCE.txt` in the ZIP). When running from source, FFmpeg is installed separately and has its own [licensing terms](https://ffmpeg.org/legal.html).

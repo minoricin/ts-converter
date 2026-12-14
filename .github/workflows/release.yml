@@ -1,0 +1,108 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  FFMPEG_RELEASE_TAG: autobuild-2026-12-14-12-45
+  FFMPEG_ASSET_NAME: ffmpeg-n9.1-34-g0cad0744d7-win64-gpl-shared-9.1.zip
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+
+      - name: Install PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller
+
+      - name: Build Windows executable
+        run: pyinstaller --onedir --windowed --name "TS Converter" app.py
+
+      - name: Download and bundle FFmpeg
+        run: |
+          $url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/$env:FFMPEG_RELEASE_TAG/$env:FFMPEG_ASSET_NAME"
+          curl.exe -fsSL -o ffmpeg.zip $url
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Expand-Archive -Path ffmpeg.zip -DestinationPath ffmpeg_extract -Force
+          $ffmpegRoot = (Get-ChildItem -Path ffmpeg_extract -Directory | Select-Object -First 1).FullName
+          $distDir = "dist\TS Converter"
+          Copy-Item -Path "$ffmpegRoot\bin\ffmpeg.exe" -Destination $distDir -Force
+          Copy-Item -Path "$ffmpegRoot\bin\ffprobe.exe" -Destination $distDir -Force
+          Copy-Item -Path "$ffmpegRoot\bin\*.dll" -Destination $distDir -Force
+          Copy-Item -Path "$ffmpegRoot\LICENSE.txt" -Destination "$distDir\FFMPEG-LICENSE.txt" -Force
+          @"
+          Bundled FFmpeg build: $env:FFMPEG_RELEASE_TAG ($env:FFMPEG_ASSET_NAME)
+          License: GNU General Public License (GPL); see FFMPEG-LICENSE.txt.
+          Build release: https://github.com/BtbN/FFmpeg-Builds/releases/tag/$env:FFMPEG_RELEASE_TAG
+          FFmpeg source code: https://ffmpeg.org/download.html
+          "@ | Set-Content -Path "$distDir\FFMPEG-SOURCE.txt" -Encoding UTF8
+          Copy-Item -Path "LICENSE" -Destination "$distDir\LICENSE" -Force
+          Copy-Item -Path "README.md" -Destination "$distDir\README.md" -Force
+
+      - name: Smoke test bundled binaries
+        run: |
+          if (-not (Test-Path "dist\TS Converter\TS Converter.exe")) {
+            throw "TS Converter.exe was not found in dist\TS Converter"
+          }
+          & "dist\TS Converter\ffmpeg.exe" -version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "dist\TS Converter\ffprobe.exe" -version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package ZIP and SHA256
+        run: |
+          $tag = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME } else { "dev-" + $env:GITHUB_SHA.Substring(0, 7) }
+          $zipName = "TS-Converter-$tag-windows-x64.zip"
+          $shaName = "$zipName.sha256"
+          Compress-Archive -Path "dist\TS Converter" -DestinationPath $zipName -Force
+          $hash = (Get-FileHash -Path $zipName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $zipName" | Set-Content -Path $shaName -Encoding ASCII
+          "RELEASE_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "ZIP_NAME=$zipName" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "SHA_NAME=$shaName" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          @"
+          TS Converter converts local .ts, .mts, and .m2ts recordings to MP4, MKV, AVI, MOV, or WebM.
+
+          How to run on Windows:
+          1. Download and unzip $env:ZIP_NAME.
+          2. Open the TS Converter folder and double-click TS Converter.exe.
+          No separate Python or FFmpeg installation is required.
+
+          Windows SmartScreen may show a warning because the executable is unsigned. Click More info and then Run anyway.
+
+          This package bundles FFmpeg (GPL). See FFMPEG-LICENSE.txt and FFMPEG-SOURCE.txt in the folder for license and source details.
+          "@ | Set-Content -Path release-notes.txt -Encoding UTF8
+          gh release create "$env:RELEASE_TAG" "$env:ZIP_NAME" "$env:SHA_NAME" --repo "$env:GITHUB_REPOSITORY" --title "TS Converter $env:RELEASE_TAG" --notes-file release-notes.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload workflow artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ts-converter-windows-x64
+          path: |
+            ${{ env.ZIP_NAME }}
+            ${{ env.SHA_NAME }}

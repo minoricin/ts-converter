@@ -111,31 +111,42 @@ def _subprocess_kwargs() -> dict:
 
 def find_ffmpeg_binaries(language: str = DEFAULT_LANGUAGE) -> tuple[str, str]:
     """Find the FFmpeg and FFprobe executables."""
-    ffmpeg_path = shutil.which("ffmpeg")
-    ffprobe_path = shutil.which("ffprobe")
+    ffmpeg_name = "ffmpeg.exe" if sys.platform == "win32" else "ffmpeg"
+    ffprobe_name = "ffprobe.exe" if sys.platform == "win32" else "ffprobe"
+    ffmpeg_path: str | None = None
+    ffprobe_path: str | None = None
 
-    candidate_dirs: list[Path] = []
     if getattr(sys, "frozen", False):
-        candidate_dirs.append(Path(sys.executable).resolve().parent)
-    candidate_dirs.append(Path(__file__).resolve().parent)
-    candidate_dirs.extend(
-        [
-            Path(r"C:\ffmpeg\bin"),
-            Path(r"C:\Program Files\ffmpeg\bin"),
-            Path(r"C:\Program Files (x86)\ffmpeg\bin"),
-        ]
-    )
+        exe_dir = Path(sys.executable).resolve().parent
+        bundled_ffmpeg = exe_dir / ffmpeg_name
+        bundled_ffprobe = exe_dir / ffprobe_name
+        if bundled_ffmpeg.is_file():
+            ffmpeg_path = str(bundled_ffmpeg)
+        if bundled_ffprobe.is_file():
+            ffprobe_path = str(bundled_ffprobe)
+
+    if not ffmpeg_path:
+        ffmpeg_path = shutil.which("ffmpeg")
+    if not ffprobe_path:
+        ffprobe_path = shutil.which("ffprobe")
+
+    candidate_dirs = [
+        Path(__file__).resolve().parent,
+        Path(r"C:\ffmpeg\bin"),
+        Path(r"C:\Program Files\ffmpeg\bin"),
+        Path(r"C:\Program Files (x86)\ffmpeg\bin"),
+    ]
 
     if not ffmpeg_path:
         for directory in candidate_dirs:
-            candidate = directory / ("ffmpeg.exe" if sys.platform == "win32" else "ffmpeg")
+            candidate = directory / ffmpeg_name
             if candidate.is_file():
                 ffmpeg_path = str(candidate)
                 break
 
     if not ffprobe_path:
         for directory in candidate_dirs:
-            candidate = directory / ("ffprobe.exe" if sys.platform == "win32" else "ffprobe")
+            candidate = directory / ffprobe_name
             if candidate.is_file():
                 ffprobe_path = str(candidate)
                 break

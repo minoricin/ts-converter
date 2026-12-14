@@ -84,8 +84,8 @@ MESSAGES = {
     "close_title": ("Conversion in progress", "Dönüştürme sürüyor"),
     "close_prompt": ("Cancel the conversion and quit?", "Dönüştürmeyi iptal edip çıkmak istiyor musunuz?"),
     "prefs_error": ("Could not save the language preference.", "Dil tercihi kaydedilemedi."),
-    "missing_input": ("Input file not found — {path}", "Giriş dosyası bulunamadı — {path}"),
-    "bad_format": ("Unsupported output format — {suffix}", "Desteklenmeyen çıkış biçimi — {suffix}"),
+    "missing_input": ("Input file not found: {path}", "Giriş dosyası bulunamadı: {path}"),
+    "bad_format": ("Unsupported output format: {suffix}", "Desteklenmeyen çıkış biçimi: {suffix}"),
     "no_streams": (
         "No readable video or audio streams were found. Check the recording.",
         "Okunabilir video veya ses akışı bulunamadı. Kaydı kontrol edin.",
@@ -97,7 +97,7 @@ MESSAGES = {
         "The output is empty or missing an expected stream.",
         "Çıkış dosyası boş veya beklenen akışlardan biri eksik.",
     ),
-    "io_error": ("File operation failed — {detail}", "Dosya işlemi başarısız oldu — {detail}"),
+    "io_error": ("File operation failed: {detail}", "Dosya işlemi başarısız oldu: {detail}"),
 }
 
 
