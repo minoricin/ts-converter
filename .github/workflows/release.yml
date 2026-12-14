@@ -73,7 +73,7 @@ jobs:
           $shaName = "$zipName.sha256"
           Compress-Archive -Path "dist\TS Converter" -DestinationPath $zipName -Force
           $hash = (Get-FileHash -Path $zipName -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $zipName" | Set-Content -Path $shaName -Encoding ASCII
+          [System.IO.File]::WriteAllText((Join-Path $PWD $shaName), "$hash  $zipName`n")
           "RELEASE_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "ZIP_NAME=$zipName" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "SHA_NAME=$shaName" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
