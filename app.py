@@ -29,21 +29,21 @@ from converter import (
 from i18n import LANGUAGES, Translator, load_language, preference_path, save_language
 
 
-BG_APP = "#0f172a"
-BG_CARD = "#1e293b"
-BG_INPUT = "#0b1220"
-BORDER_COLOR = "#334155"
-ACCENT = "#2563eb"
-ACCENT_HOVER = "#1d4ed8"
-SUCCESS = "#10b981"
-DANGER = "#ef4444"
-DANGER_HOVER = "#dc2626"
-TEXT_PRIMARY = "#f8fafc"
-TEXT_MUTED = "#94a3b8"
-BTN_SECONDARY = "#334155"
-BTN_SECONDARY_HOVER = "#475569"
+BG = "#f4f4f5"
+SURFACE = "#ffffff"
+BORDER = "#e4e4e7"
+TEXT = "#09090b"
+MUTED = "#71717a"
+HOVER = "#f4f4f5"
+PRIMARY = "#18181b"
+PRIMARY_HOVER = "#2f2f33"
+PRIMARY_FG = "#fafafa"
+DISABLED = "#a1a1aa"
+OK = "#15803d"
+ERROR = "#b91c1c"
 
-FONT_FAMILY = "Segoe UI"
+FONT = "Segoe UI"
+LOG_FONT = ("Consolas", 8)
 
 
 def _enable_high_dpi() -> None:
@@ -54,13 +54,26 @@ def _enable_high_dpi() -> None:
             pass
 
 
+
+
+class Card(tk.Frame):
+    """Bordered white panel; widgets go into `body`."""
+
+    def __init__(self, parent: tk.Widget, *, pad: int = 14) -> None:
+        super().__init__(
+            parent, bg=SURFACE, highlightbackground=BORDER, highlightthickness=1,
+            padx=pad, pady=pad,
+        )
+        self.body = self
+
+
 class TSConverterApp:
     """Desktop interface for TS Converter."""
 
     def __init__(self, root: tk.Tk | None = None, *, settings_path: Path | None = None) -> None:
         self.root = root if root is not None else tk.Tk()
         self.root.title("TS Converter")
-        self.root.configure(bg=BG_APP)
+        self.root.configure(bg=BG)
         self.settings_path = settings_path or preference_path()
         self.tr = Translator(load_language(self.settings_path))
 
@@ -91,17 +104,14 @@ class TSConverterApp:
         self.status_var = tk.StringVar(self.root)
         self.stats_var = tk.StringVar(self.root)
 
+        self._scale = self.root.winfo_fpixels("1i") / 96
         self._setup_styles()
         self._build_ui()
         self._refresh_language()
         self.root.update_idletasks()
-        scale = self.root.winfo_fpixels("1i") / 96
-        width = max(700, round(580 * scale), self.root.winfo_reqwidth() + 32)
+        width = max(round(660 * self._scale), self.root.winfo_reqwidth() + 4)
         height = self.root.winfo_reqheight()
-        self.root.minsize(
-            min(width, max(640, round(510 * scale)), self.root.winfo_screenwidth()),
-            min(height, self.root.winfo_screenheight() - 100),
-        )
+        self.root.minsize(width, min(height, self.root.winfo_screenheight() - 100))
         self._center_window(width, height)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         self._after_id = self.root.after(50, self._poll_queue)
@@ -128,33 +138,30 @@ class TSConverterApp:
 
     def _refresh_language(self) -> None:
         for key, variable in self._labels.items():
-            if key not in {"convert", "fast_hint", "compat_hint"}:
+            if key != "convert":
                 variable.set(self.tr(key))
         self._update_format_labels()
-        self.log_toggle_btn.configure(text=self.tr("hide_log" if self._log_visible else "show_log"))
-        if not self.input_path:
-            self.input_var.set(self.tr("input_hint"))
-            self.meta_var.set(self.tr("meta_hint"))
+        if self.input_path and self.media_info is None:
+            self.meta_var.set(self.tr("reading"))
         elif self.media_info is not None:
             self._update_media_label(self.media_info)
         else:
-            self.meta_var.set(self.tr("reading"))
+            self.meta_var.set(self.tr("meta_hint"))
+        if not self.input_path:
+            self.input_var.set(self.tr("input_hint"))
         if not self.output_path:
             self.output_var.set(self.tr("output_hint"))
         self._check_ffmpeg()
         self.ffmpeg_badge.configure(
             text=self.tr("tools_ready" if self.ffmpeg_ready else "tools_missing"),
-            fg=SUCCESS if self.ffmpeg_ready else DANGER,
+            fg=MUTED if self.ffmpeg_ready else ERROR,
         )
         if self.ffmpeg_error:
             self._append_log(self.ffmpeg_error)
         self._render_status()
 
     def _update_format_labels(self) -> None:
-        fmt = self.output_format
-        self._label("convert").set(self.tr("convert", fmt=fmt.name))
-        self._label("fast_hint").set(self.tr("fast_hint", fmt=fmt.name))
-        self._label("compat_hint").set(self.tr("compat_hint", video=fmt.video, audio=fmt.audio))
+        self._label("convert").set(self.tr("convert", fmt=self.output_format.name))
 
     def _change_format(self, _event: tk.Event | None = None) -> None:
         if self._is_converting:
@@ -189,30 +196,46 @@ class TSConverterApp:
             pass
 
         style.configure(
-            "TCombobox", fieldbackground=BG_INPUT, background=BTN_SECONDARY,
-            foreground=TEXT_PRIMARY, arrowcolor=TEXT_PRIMARY, bordercolor=BORDER_COLOR,
-            lightcolor=BORDER_COLOR, darkcolor=BORDER_COLOR, padding=(6, 4),
+            "TEntry", fieldbackground=SURFACE, foreground=TEXT, insertcolor=TEXT,
+            bordercolor=BORDER, lightcolor=BORDER, darkcolor=BORDER, padding=(7, 5),
+        )
+        style.map(
+            "TEntry",
+            fieldbackground=[("disabled", BG), ("readonly", SURFACE)],
+            foreground=[("disabled", MUTED), ("readonly", TEXT)],
+            bordercolor=[("focus", MUTED)],
+        )
+        style.configure(
+            "TCombobox", fieldbackground=SURFACE, background=SURFACE, foreground=TEXT,
+            arrowcolor=MUTED, bordercolor=BORDER, lightcolor=BORDER, darkcolor=BORDER,
+            padding=(7, 4),
         )
         style.map(
             "TCombobox",
-            fieldbackground=[("readonly", BG_INPUT)],
-            foreground=[("disabled", TEXT_MUTED), ("readonly", TEXT_PRIMARY)],
-            background=[("active", BTN_SECONDARY_HOVER), ("!active", BTN_SECONDARY)],
-            selectbackground=[("readonly", BG_INPUT)],
-            selectforeground=[("readonly", TEXT_PRIMARY)],
+            fieldbackground=[("readonly", SURFACE), ("disabled", BG)],
+            foreground=[("disabled", MUTED), ("readonly", TEXT)],
+            background=[("active", HOVER), ("!active", SURFACE)],
+            arrowcolor=[("disabled", DISABLED)],
+            selectbackground=[("readonly", SURFACE)],
+            selectforeground=[("readonly", TEXT)],
         )
-        self.root.option_add("*TCombobox*Listbox.background", BG_CARD)
-        self.root.option_add("*TCombobox*Listbox.foreground", TEXT_PRIMARY)
-        self.root.option_add("*TCombobox*Listbox.selectBackground", ACCENT)
-        self.root.option_add("*TCombobox*Listbox.font", (FONT_FAMILY, 10))
+        self.root.option_add("*TCombobox*Listbox.background", SURFACE)
+        self.root.option_add("*TCombobox*Listbox.foreground", TEXT)
+        self.root.option_add("*TCombobox*Listbox.selectBackground", HOVER)
+        self.root.option_add("*TCombobox*Listbox.selectForeground", TEXT)
+        self.root.option_add("*TCombobox*Listbox.font", (FONT, 9))
         style.configure(
-            "App.Horizontal.TProgressbar",
-            troughcolor=BG_INPUT,
-            background=ACCENT,
-            bordercolor=BORDER_COLOR,
-            lightcolor=ACCENT,
-            darkcolor=ACCENT,
-            thickness=12,
+            "TRadiobutton", background=SURFACE, foreground=TEXT, font=(FONT, 9), focuscolor=SURFACE,
+        )
+        style.map(
+            "TRadiobutton",
+            background=[("active", SURFACE)],
+            foreground=[("disabled", DISABLED)],
+            indicatorcolor=[("selected", PRIMARY), ("!selected", SURFACE)],
+        )
+        style.configure(
+            "TProgressbar", troughcolor=BORDER, background=PRIMARY,
+            bordercolor=BG, lightcolor=PRIMARY, darkcolor=PRIMARY, thickness=6,
         )
 
     def _check_ffmpeg(self) -> None:
@@ -224,62 +247,33 @@ class TSConverterApp:
             self.ffmpeg_ready = False
             self.ffmpeg_error = str(exc)
 
-    def _make_card(self, parent: tk.Widget, title: str | None = None) -> tk.Frame:
-        outer = tk.Frame(
-            parent,
-            bg=BG_CARD,
-            highlightbackground=BORDER_COLOR,
-            highlightthickness=1,
-            padx=14,
-            pady=9,
-        )
-        outer.pack(fill="x", pady=(0, 10))
-        if title:
-            lbl = tk.Label(
-                outer,
-                textvariable=self._label(title),
-                bg=BG_CARD,
-                fg=TEXT_PRIMARY,
-                font=(FONT_FAMILY, 10, "bold"),
-                anchor="w",
-            )
-            lbl.pack(fill="x", pady=(0, 6))
-        return outer
-
     def _make_button(
-        self,
-        parent: tk.Widget,
-        text: str,
-        command,
-        bg: str,
-        hover_bg: str,
-        fg: str = TEXT_PRIMARY,
-        font_size: int = 10,
-        bold: bool = False,
-        padx: int = 14,
-        pady: int = 7,
+        self, parent: tk.Widget, text: str, command, *, primary: bool = False,
     ) -> tk.Button:
-        weight = "bold" if bold else "normal"
+        bg, fg, hover = (PRIMARY, PRIMARY_FG, PRIMARY_HOVER) if primary else (SURFACE, TEXT, HOVER)
         btn = tk.Button(
             parent,
             textvariable=self._label(text),
             command=command,
             bg=bg,
             fg=fg,
-            activebackground=hover_bg,
+            activebackground=hover,
             activeforeground=fg,
-            disabledforeground=TEXT_MUTED,
+            disabledforeground=DISABLED,
             relief="flat",
             bd=0,
             cursor="hand2",
-            font=(FONT_FAMILY, font_size, weight),
-            padx=padx,
-            pady=pady,
+            highlightthickness=0 if primary else 1,
+            highlightbackground=BORDER,
+            highlightcolor=BORDER,
+            font=(FONT, 9),
+            padx=12,
+            pady=5,
         )
 
         def _on_enter(_e: tk.Event) -> None:
             if str(btn["state"]) != "disabled":
-                btn.configure(bg=hover_bg)
+                btn.configure(bg=hover)
 
         def _on_leave(_e: tk.Event) -> None:
             if str(btn["state"]) != "disabled":
@@ -289,309 +283,159 @@ class TSConverterApp:
         btn.bind("<Leave>", _on_leave)
         return btn
 
+    def _card_title(self, card: Card, key: str) -> None:
+        tk.Label(
+            card.body, textvariable=self._label(key), bg=SURFACE, fg=MUTED,
+            font=(FONT, 8, "bold"), anchor="w",
+        ).pack(fill="x", pady=(0, 8))
+
     def _build_ui(self) -> None:
-        container = tk.Frame(self.root, bg=BG_APP, padx=18, pady=12)
-        container.pack(fill="both", expand=True)
+        rail = tk.Frame(self.root, bg=SURFACE, width=round(180 * self._scale))
+        rail.pack(side="left", fill="y")
+        rail.pack_propagate(False)
+        tk.Frame(self.root, width=1, bg=BORDER).pack(side="left", fill="y")
 
-        header = tk.Frame(container, bg=BG_APP)
-        header.pack(fill="x", pady=(0, 10))
-
-        header_right = tk.Frame(header, bg=BG_APP)
-        header_right.pack(side="right", anchor="ne")
-        lang_row = tk.Frame(header_right, bg=BG_APP)
-        lang_row.pack(anchor="e")
+        brand = tk.Frame(rail, bg=SURFACE, padx=16, pady=16)
+        brand.pack(fill="x")
         tk.Label(
-            lang_row, textvariable=self._label("language"), bg=BG_APP,
-            fg=TEXT_MUTED, font=(FONT_FAMILY, 9),
-        ).pack(side="left", padx=(0, 6))
-        self.language_box = ttk.Combobox(
-            lang_row, state="readonly", width=9, textvariable=self.language_var,
-            values=list(LANGUAGES.values()), font=(FONT_FAMILY, 9),
+            brand, text="TS Converter", bg=SURFACE, fg=TEXT, font=(FONT, 9, "bold"),
+            anchor="w", justify="left", wraplength=round(140 * self._scale),
+        ).pack(fill="x")
+        tk.Label(
+            brand, textvariable=self._label("rail_hint"), bg=SURFACE, fg=MUTED,
+            font=(FONT, 8), anchor="w", justify="left", wraplength=round(140 * self._scale),
+        ).pack(fill="x", pady=(3, 0))
+
+        nav = tk.Frame(rail, bg=SURFACE, padx=8)
+        nav.pack(fill="x", pady=(6, 0))
+        self.nav_convert = tk.Label(
+            nav, textvariable=self._label("nav_convert"), bg=HOVER, fg=TEXT,
+            font=(FONT, 9, "bold"), anchor="w", padx=10, pady=6,
         )
-        self.language_box.pack(side="right")
-        self.language_box.bind("<<ComboboxSelected>>", self._change_language)
+        self.nav_convert.pack(fill="x")
+        self.log_toggle_btn = tk.Label(
+            nav, textvariable=self._label("nav_log"), bg=SURFACE, fg=TEXT,
+            font=(FONT, 9), anchor="w", padx=10, pady=6, cursor="hand2",
+        )
+        self.log_toggle_btn.pack(fill="x")
+        self.log_toggle_btn.bind("<Button-1>", lambda _e: self._toggle_log())
+
+        rail_bottom = tk.Frame(rail, bg=SURFACE, padx=16, pady=14)
+        rail_bottom.pack(side="bottom", fill="x")
         self.ffmpeg_badge = tk.Label(
-            header_right, bg=BG_APP, font=(FONT_FAMILY, 9, "bold"),
+            rail_bottom, bg=SURFACE, fg=MUTED, font=(FONT, 8), anchor="w",
         )
-        self.ffmpeg_badge.pack(anchor="e", pady=(3, 0))
-
-        title_box = tk.Frame(header, bg=BG_APP)
-        title_box.pack(side="left", fill="x", expand=True)
+        self.ffmpeg_badge.pack(fill="x", pady=(0, 10))
         tk.Label(
-            title_box, text="TS Converter", bg=BG_APP, fg=TEXT_PRIMARY,
-            font=(FONT_FAMILY, 17, "bold"),
-        ).pack(anchor="w")
-        tk.Label(
-            title_box, textvariable=self._label("subtitle"), bg=BG_APP,
-            fg=TEXT_MUTED, font=(FONT_FAMILY, 9),
-        ).pack(anchor="w", pady=(2, 0))
-
-        in_card = self._make_card(container, "input")
-        in_row = tk.Frame(in_card, bg=BG_CARD)
-        in_row.pack(fill="x")
-
-        self.input_entry = tk.Entry(
-            in_row,
-            textvariable=self.input_var,
-            state="readonly",
-            readonlybackground=BG_INPUT,
-            fg=TEXT_MUTED,
-            relief="flat",
-            bd=0,
-            font=(FONT_FAMILY, 9),
-            highlightbackground=BORDER_COLOR,
-            highlightthickness=1,
+            rail_bottom, textvariable=self._label("language"), bg=SURFACE, fg=MUTED,
+            font=(FONT, 8), anchor="w",
+        ).pack(fill="x", pady=(0, 3))
+        self.language_box = ttk.Combobox(
+            rail_bottom, state="readonly", width=9,
+            textvariable=self.language_var, values=list(LANGUAGES.values()),
         )
-        self.input_entry.pack(side="left", fill="x", expand=True, ipady=6, padx=(0, 8))
+        self.language_box.pack(fill="x")
+        self.language_box.bind("<<ComboboxSelected>>", self._change_language)
 
-        self.select_input_btn = self._make_button(
-            in_row,
-            "browse",
-            self.select_input_file,
-            bg=BTN_SECONDARY,
-            hover_bg=BTN_SECONDARY_HOVER,
-            font_size=9,
-            bold=True,
-        )
+        body = tk.Frame(self.root, bg=BG, padx=18, pady=16)
+        body.pack(side="left", fill="both", expand=True)
+
+        source = Card(body)
+        source.pack(fill="x")
+        self._card_title(source, "source")
+        source_row = tk.Frame(source.body, bg=SURFACE)
+        source_row.pack(fill="x")
+        self.input_entry = ttk.Entry(source_row, textvariable=self.input_var, state="readonly")
+        self.input_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        self.select_input_btn = self._make_button(source_row, "browse", self.select_input_file)
         self.select_input_btn.pack(side="right")
-
         self.meta_label = tk.Label(
-            in_card,
-            textvariable=self.meta_var,
-            bg=BG_CARD,
-            fg=TEXT_MUTED,
-            font=(FONT_FAMILY, 9),
-            anchor="w",
-            justify="left",
+            source.body, textvariable=self.meta_var, bg=SURFACE, fg=MUTED,
+            font=(FONT, 8), anchor="w",
         )
-        self.meta_label.pack(fill="x", pady=(6, 0))
+        self.meta_label.pack(fill="x", pady=(7, 0))
+        self._meta_fg = self.meta_label.cget("fg")
 
-        out_card = self._make_card(container, "output")
-        out_row = tk.Frame(out_card, bg=BG_CARD)
-        out_row.pack(fill="x")
-
+        output = Card(body)
+        output.pack(fill="x", pady=(12, 0))
+        self._card_title(output, "output")
+        output_row = tk.Frame(output.body, bg=SURFACE)
+        output_row.pack(fill="x")
         self.format_box = ttk.Combobox(
-            out_row, textvariable=self.format_var, state="readonly",
-            values=[fmt.name for fmt in FORMATS.values()], width=7,
-            font=(FONT_FAMILY, 10, "bold"),
+            output_row, textvariable=self.format_var, state="readonly", width=6,
+            values=[fmt.name for fmt in FORMATS.values()],
         )
-        self.format_box.pack(side="left", padx=(0, 8), ipady=3)
+        self.format_box.pack(side="left", padx=(0, 8))
         self.format_box.bind("<<ComboboxSelected>>", self._change_format)
-
-        self.output_entry = tk.Entry(
-            out_row,
-            textvariable=self.output_var,
-            state="readonly",
-            readonlybackground=BG_INPUT,
-            fg=TEXT_MUTED,
-            relief="flat",
-            bd=0,
-            font=(FONT_FAMILY, 9),
-            highlightbackground=BORDER_COLOR,
-            highlightthickness=1,
-        )
-        self.output_entry.pack(side="left", fill="x", expand=True, ipady=6, padx=(0, 8))
-
-        self.select_output_btn = self._make_button(
-            out_row,
-            "save",
-            self.select_output_file,
-            bg=BTN_SECONDARY,
-            hover_bg=BTN_SECONDARY_HOVER,
-            font_size=9,
-            bold=True,
-        )
+        self.output_entry = ttk.Entry(output_row, textvariable=self.output_var, state="readonly")
+        self.output_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        self.select_output_btn = self._make_button(output_row, "save", self.select_output_file)
         self.select_output_btn.pack(side="right")
 
-        mode_card = self._make_card(container, "mode")
-
-        self.fast_radio = tk.Radiobutton(
-            mode_card,
-            textvariable=self._label("fast"),
-            variable=self.mode_var,
-            value="fast",
-            bg=BG_CARD,
-            fg=TEXT_PRIMARY,
-            activebackground=BG_CARD,
-            activeforeground=TEXT_PRIMARY,
-            selectcolor=BG_INPUT,
-            font=(FONT_FAMILY, 9, "bold"),
-            anchor="w",
-            cursor="hand2",
+        mode = Card(body)
+        mode.pack(fill="x", pady=(12, 0))
+        self._card_title(mode, "mode")
+        self.fast_radio = ttk.Radiobutton(
+            mode.body, textvariable=self._label("fast_label"), variable=self.mode_var, value="fast",
         )
-        self.fast_radio.pack(fill="x")
+        self.fast_radio.pack(anchor="w")
+        self.compat_radio = ttk.Radiobutton(
+            mode.body, textvariable=self._label("compat_label"),
+            variable=self.mode_var, value="compatible",
+        )
+        self.compat_radio.pack(anchor="w", pady=(4, 0))
         tk.Label(
-            mode_card,
-            textvariable=self._label("fast_hint"),
-            bg=BG_CARD,
-            fg=TEXT_MUTED,
-            font=(FONT_FAMILY, 8),
-            anchor="w",
-        ).pack(fill="x", padx=(22, 0), pady=(0, 6))
+            mode.body, textvariable=self._label("mode_hint"), bg=SURFACE, fg=MUTED,
+            font=(FONT, 8), anchor="w", justify="left", wraplength=round(400 * self._scale),
+        ).pack(fill="x", pady=(7, 0))
 
-        self.compat_radio = tk.Radiobutton(
-            mode_card,
-            textvariable=self._label("compatible"),
-            variable=self.mode_var,
-            value="compatible",
-            bg=BG_CARD,
-            fg=TEXT_PRIMARY,
-            activebackground=BG_CARD,
-            activeforeground=TEXT_PRIMARY,
-            selectcolor=BG_INPUT,
-            font=(FONT_FAMILY, 9, "bold"),
-            anchor="w",
-            cursor="hand2",
-        )
-        self.compat_radio.pack(fill="x")
-        tk.Label(
-            mode_card,
-            textvariable=self._label("compat_hint"),
-            bg=BG_CARD,
-            fg=TEXT_MUTED,
-            font=(FONT_FAMILY, 8),
-            anchor="w",
-        ).pack(fill="x", padx=(22, 0))
-
-        action_row = tk.Frame(container, bg=BG_APP)
-        action_row.pack(fill="x", pady=(2, 10))
-
-        self.convert_btn = self._make_button(
-            action_row,
-            "convert",
-            self.start_conversion,
-            bg=ACCENT,
-            hover_bg=ACCENT_HOVER,
-            font_size=10,
-            bold=True,
-            padx=20,
-            pady=9,
-        )
-        self.convert_btn.pack(side="left", fill="x", expand=True, padx=(0, 8))
-
-        self.cancel_btn = self._make_button(
-            action_row,
-            "cancel",
-            self.cancel_conversion,
-            bg=DANGER,
-            hover_bg=DANGER_HOVER,
-            font_size=10,
-            bold=True,
-            padx=16,
-            pady=9,
-        )
-        self.cancel_btn.configure(state="disabled", bg=BTN_SECONDARY)
-        self.cancel_btn.pack(side="right")
-
-        prog_card = self._make_card(container)
-
-        self.progress_bar = ttk.Progressbar(
-            prog_card,
-            style="App.Horizontal.TProgressbar",
-            mode="determinate",
-            maximum=100.0,
-            value=0.0,
-        )
-        self.progress_bar.pack(fill="x", pady=(0, 8))
-
-        status_row = tk.Frame(prog_card, bg=BG_CARD)
-        status_row.pack(fill="x")
-
+        self.progress_bar = ttk.Progressbar(body, mode="determinate", maximum=100.0, value=0.0)
+        self.progress_bar.pack(fill="x", pady=(16, 7))
+        info_row = tk.Frame(body, bg=BG)
+        info_row.pack(fill="x")
         self.status_label = tk.Label(
-            status_row,
-            textvariable=self.status_var,
-            bg=BG_CARD,
-            fg=TEXT_PRIMARY,
-            font=(FONT_FAMILY, 9, "bold"),
-            anchor="w",
+            info_row, textvariable=self.status_var, bg=BG, fg=TEXT, font=(FONT, 8), anchor="w",
         )
         self.status_label.pack(side="left", fill="x", expand=True)
-
         self.stats_label = tk.Label(
-            status_row,
-            textvariable=self.stats_var,
-            bg=BG_CARD,
-            fg=TEXT_MUTED,
-            font=(FONT_FAMILY, 9),
-            anchor="e",
+            info_row, textvariable=self.stats_var, bg=BG, fg=MUTED, font=(FONT, 8), anchor="e",
         )
         self.stats_label.pack(side="right")
+        self._status_fg = self.status_label.cget("fg")
 
-        result_btns = tk.Frame(prog_card, bg=BG_CARD)
-        result_btns.pack(fill="x", pady=(8, 0))
-
-        self.show_folder_btn = self._make_button(
-            result_btns,
-            "folder",
-            self.open_output_folder,
-            bg=BTN_SECONDARY,
-            hover_bg=BTN_SECONDARY_HOVER,
-            font_size=9,
-            pady=5,
-        )
+        action_row = tk.Frame(body, bg=BG)
+        action_row.pack(fill="x", pady=(12, 0))
+        self.convert_btn = self._make_button(action_row, "convert", self.start_conversion, primary=True)
+        self.convert_btn.pack(side="right")
+        self.cancel_btn = self._make_button(action_row, "cancel", self.cancel_conversion)
+        self.cancel_btn.configure(state="disabled")
+        self.cancel_btn.pack(side="right", padx=(0, 8))
+        self.show_folder_btn = self._make_button(action_row, "folder", self.open_output_folder)
         self.show_folder_btn.configure(state="disabled")
-        self.show_folder_btn.pack(side="left", padx=(0, 8))
-
-        self.open_video_btn = self._make_button(
-            result_btns,
-            "open",
-            self.open_output_video,
-            bg=BTN_SECONDARY,
-            hover_bg=BTN_SECONDARY_HOVER,
-            font_size=9,
-            pady=5,
-        )
+        self.show_folder_btn.pack(side="left", padx=(8, 0))
+        self.open_video_btn = self._make_button(action_row, "open", self.open_output_video)
         self.open_video_btn.configure(state="disabled")
         self.open_video_btn.pack(side="left")
 
-        log_header = tk.Frame(container, bg=BG_APP)
-        log_header.pack(fill="x")
-
-        self.log_toggle_btn = tk.Button(
-            log_header,
-            text="",
-            command=self._toggle_log,
-            bg=BG_APP,
-            fg=TEXT_MUTED,
-            activebackground=BG_APP,
-            activeforeground=TEXT_PRIMARY,
-            relief="flat",
-            bd=0,
-            cursor="hand2",
-            font=(FONT_FAMILY, 9),
-            anchor="w",
-        )
-        self.log_toggle_btn.pack(side="left")
-
-        self.log_frame = tk.Frame(
-            container,
-            bg=BG_CARD,
-            highlightbackground=BORDER_COLOR,
-            highlightthickness=1,
-            padx=6,
-            pady=6,
-        )
+        self.log_frame = Card(body, pad=6)
         self.log_text = scrolledtext.ScrolledText(
-            self.log_frame,
-            height=7,
-            bg=BG_INPUT,
-            fg=TEXT_MUTED,
-            insertbackground=TEXT_PRIMARY,
-            relief="flat",
-            bd=0,
-            font=("Consolas", 8),
-            state="disabled",
-            wrap="word",
+            self.log_frame.body, height=8, font=LOG_FONT, state="disabled", wrap="word",
+            bg=SURFACE, fg="#3f3f46", insertbackground=TEXT, relief="flat",
+            highlightthickness=0, borderwidth=0, padx=4, pady=2,
         )
         self.log_text.pack(fill="both", expand=True)
 
     def _toggle_log(self) -> None:
-        self._log_visible = not self._log_visible
-        if self._log_visible:
-            self.log_frame.pack(fill="both", expand=True, pady=(6, 0))
+        self._show_log(not self._log_visible)
+
+    def _show_log(self, visible: bool) -> None:
+        self._log_visible = visible
+        for widget, active in ((self.log_toggle_btn, visible), (self.nav_convert, not visible)):
+            widget.configure(bg=HOVER if active else SURFACE, font=(FONT, 9, "bold" if active else "normal"))
+        if visible:
+            self.log_frame.pack(fill="x", pady=(12, 0))
         else:
             self.log_frame.pack_forget()
-        self.log_toggle_btn.configure(text=self.tr("hide_log" if self._log_visible else "show_log"))
         self.root.update_idletasks()
         height = min(self.root.winfo_reqheight(), self.root.winfo_screenheight() - 90)
         y = min(self.root.winfo_y(), self.root.winfo_screenheight() - height - 60)
@@ -624,10 +468,8 @@ class TSConverterApp:
         path = Path(chosen)
         self.input_path = path
         self.input_var.set(str(path))
-        self.input_entry.configure(fg=TEXT_PRIMARY)
-        self.output_path = None
-        self.output_var.set(self.tr("output_hint"))
-        self.output_entry.configure(fg=TEXT_MUTED)
+        self.output_path = path.with_suffix(self.output_format.suffix)
+        self.output_var.set(str(self.output_path))
         self._reset_result()
         self.media_info = None
         self.meta_var.set(self.tr("reading"))
@@ -669,7 +511,6 @@ class TSConverterApp:
             out = out.with_suffix(fmt.suffix)
         self.output_path = out
         self.output_var.set(str(out))
-        self.output_entry.configure(fg=TEXT_PRIMARY)
         self._reset_result()
         return out
 
@@ -745,9 +586,7 @@ class TSConverterApp:
             widget.configure(state="disabled" if busy else "normal")
         for box in (self.language_box, self.format_box):
             box.configure(state="disabled" if busy else "readonly")
-        self.cancel_btn.configure(
-            state="normal" if busy else "disabled", bg=DANGER if busy else BTN_SECONDARY
-        )
+        self.cancel_btn.configure(state="normal" if busy else "disabled")
 
     def _set_progress(self, value: float, indeterminate: bool) -> None:
         if indeterminate:
@@ -786,7 +625,9 @@ class TSConverterApp:
                 self._after_id = self.root.after(50, self._poll_queue)
 
     def _update_media_label(self, info: MediaInfo) -> None:
+        self.meta_label.configure(fg=self._meta_fg)
         if not (info.has_video or info.has_audio):
+            self.meta_label.configure(fg=ERROR)
             self.meta_var.set(self.tr("probe_error"))
             return
         parts = []
@@ -823,9 +664,9 @@ class TSConverterApp:
     def _render_status(self) -> None:
         res = self._last_result
         self.stats_var.set("")
-        status, color = self.tr("ready"), TEXT_PRIMARY
+        status, color = self.tr("ready"), self._status_fg
         if res and res.success and res.output_path is not None:
-            status, color = self.tr("done", seconds=res.elapsed_sec), SUCCESS
+            status, color = self.tr("done", seconds=res.elapsed_sec), OK
             if res.used_fallback:
                 status += self.tr("retried")
             try:
@@ -834,11 +675,11 @@ class TSConverterApp:
                 size = None
             self.stats_var.set(self.tr("size", value=format_size(size)))
         elif res and res.cancelled:
-            status, color = self.tr("cancelled"), TEXT_MUTED
+            status, color = self.tr("cancelled"), MUTED
         elif res:
-            status, color = self.tr("error"), DANGER
+            status, color = self.tr("error"), ERROR
         elif not self.ffmpeg_ready:
-            status, color = self.tr("tools_error"), DANGER
+            status, color = self.tr("tools_error"), ERROR
         self.status_label.configure(fg=color)
         self.status_var.set(status)
         state = "normal" if self.last_output_path else "disabled"
@@ -861,7 +702,7 @@ class TSConverterApp:
             detail = res.error_message or self.tr("error")
             self._append_log(detail)
             if not self._log_visible:
-                self._toggle_log()
+                self._show_log(True)
             messagebox.showerror(self.tr("error"), detail, parent=self.root)
 
     def open_output_folder(self) -> None:
