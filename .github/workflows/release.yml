@@ -16,7 +16,7 @@ env:
 jobs:
   build-windows:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         shell: pwsh
@@ -25,28 +25,39 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: "3.12"
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
 
-      - name: Install PyInstaller
-        run: python -m pip install --upgrade pip pyinstaller
-
-      - name: Build Windows executable
-        run: pyinstaller --onedir --windowed --name "TS Converter" app.py
-
-      - name: Download and bundle FFmpeg
+      - name: Download FFmpeg
         run: |
           $url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/$env:FFMPEG_RELEASE_TAG/$env:FFMPEG_ASSET_NAME"
           curl.exe -fsSL -o ffmpeg.zip $url
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Expand-Archive -Path ffmpeg.zip -DestinationPath ffmpeg_extract -Force
           $ffmpegRoot = (Get-ChildItem -Path ffmpeg_extract -Directory | Select-Object -First 1).FullName
+          # The tests spawn ffmpeg and ffprobe from PATH.
+          "FFMPEG_ROOT=$ffmpegRoot" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $ffmpegRoot | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          "$ffmpegRoot\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Build and test
+        run: |
+          cargo build --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Assemble the release folder
+        run: |
           $distDir = "dist\TS Converter"
-          Copy-Item -Path "$ffmpegRoot\bin\ffmpeg.exe" -Destination $distDir -Force
-          Copy-Item -Path "$ffmpegRoot\bin\ffprobe.exe" -Destination $distDir -Force
-          Copy-Item -Path "$ffmpegRoot\bin\*.dll" -Destination $distDir -Force
-          Copy-Item -Path "$ffmpegRoot\LICENSE.txt" -Destination "$distDir\FFMPEG-LICENSE.txt" -Force
+          New-Item -ItemType Directory -Path $distDir -Force | Out-Null
+          Copy-Item -Path "target\release\ts-converter.exe" -Destination $distDir -Force
+          Copy-Item -Path "$env:FFMPEG_ROOT\bin\ffmpeg.exe" -Destination $distDir -Force
+          Copy-Item -Path "$env:FFMPEG_ROOT\bin\ffprobe.exe" -Destination $distDir -Force
+          Copy-Item -Path "$env:FFMPEG_ROOT\bin\*.dll" -Destination $distDir -Force
+          Copy-Item -Path "$env:FFMPEG_ROOT\LICENSE.txt" -Destination "$distDir\FFMPEG-LICENSE.txt" -Force
           @"
           Bundled FFmpeg build: $env:FFMPEG_RELEASE_TAG ($env:FFMPEG_ASSET_NAME)
           License: GNU General Public License (GPL); see FFMPEG-LICENSE.txt.
@@ -58,8 +69,8 @@ jobs:
 
       - name: Smoke test bundled binaries
         run: |
-          if (-not (Test-Path "dist\TS Converter\TS Converter.exe")) {
-            throw "TS Converter.exe was not found in dist\TS Converter"
+          if (-not (Test-Path "dist\TS Converter\ts-converter.exe")) {
+            throw "ts-converter.exe was not found in dist\TS Converter"
           }
           & "dist\TS Converter\ffmpeg.exe" -version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -88,8 +99,8 @@ jobs:
 
           How to run on Windows:
           1. Download and unzip $env:ZIP_NAME.
-          2. Open the TS Converter folder and double-click TS Converter.exe.
-          No separate Python or FFmpeg installation is required.
+          2. Open the folder and double-click ts-converter.exe.
+          No separate FFmpeg installation is required.
 
           Windows SmartScreen may show a warning because the executable is unsigned. Click More info and then Run anyway.
 

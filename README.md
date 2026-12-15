@@ -3,11 +3,11 @@
 [![Tests](https://github.com/minoricin/ts-converter/actions/workflows/tests.yml/badge.svg)](https://github.com/minoricin/ts-converter/actions/workflows/tests.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Convert local MPEG transport stream recordings (`.ts`, `.mts`, `.m2ts`) to **MP4, MKV, AVI, MOV or WebM**. TS Converter is a Python desktop app with an English and Turkish interface. Your files stay on your computer.
+Convert local MPEG transport stream recordings (`.ts`, `.mts`, `.m2ts`) to **MP4, MKV, AVI, MOV or WebM**. TS Converter is a Rust desktop app with an English and Turkish interface. Your files stay on your computer.
 
 ## Download
 
-Windows users can download the ready-to-run ZIP from the [latest release](https://github.com/minoricin/ts-converter/releases/latest), unzip it, and double-click **TS Converter.exe**. No Python or FFmpeg installation is needed.
+Windows users can download the ready-to-run ZIP from the [latest release](https://github.com/minoricin/ts-converter/releases/latest), unzip it, and double-click **ts-converter.exe**. No Rust or FFmpeg installation is needed.
 
 Windows SmartScreen may show a warning because the executable is unsigned. Click **More info** and then **Run anyway**.
 
@@ -15,18 +15,17 @@ The Windows download bundles FFmpeg under the GPL license. See `FFMPEG-LICENSE.t
 
 ![TS Converter in English](docs/ts-converter.png)
 
-## Run from source
+## Build from source
 
-1. Install [Python 3.10 or newer](https://www.python.org/downloads/) with Tkinter. Run `python -m tkinter` to check that Tk opens.
-2. Install [FFmpeg](https://ffmpeg.org/download.html) with both `ffmpeg` and `ffprobe`. Put the executables on your PATH or next to `app.py`. On Windows, the app also checks `C:\ffmpeg\bin`.
-3. [Download the source ZIP](https://github.com/minoricin/ts-converter/archive/refs/heads/main.zip) and extract it, or clone the repository.
-4. On Windows, double-click **start.bat**. You can also launch the app from the project directory in a terminal.
+1. Install [Rust](https://rustup.rs) 1.85 or newer. On Windows the GNU or MSVC toolchain both work.
+2. Install [FFmpeg](https://ffmpeg.org/download.html) with both `ffmpeg` and `ffprobe`. Put the executables on your PATH or next to the app. On Windows the app also checks `C:\ffmpeg\bin`.
+3. Clone the repository and build.
 
 ```sh
-python app.py
+cargo build --release
 ```
 
-On Linux or macOS, use `python3` if needed. The app uses the Python standard library. It requires a graphical desktop and a separate FFmpeg installation.
+The window executable is `target/release/ts-converter.exe` on Windows and `target/release/ts-converter` elsewhere. On Linux you need the usual window system development packages (`libxkbcommon`, `libwayland` or X11) for the windowing library.
 
 ## Convert a recording
 
@@ -35,7 +34,7 @@ On Linux or macOS, use `python3` if needed. The app uses the Python standard lib
 3. Keep **Copy compatible streams** to copy video and audio that the format already accepts. For example, converting H.264 video and MP2 audio to MP4 keeps the original video and encodes the audio as AAC.
 4. Pick **Re-encode everything** if a player struggles with the original codec. Click **Convert** and use **Open video** or **Show in folder** when it finishes.
 
-Use the **Language** list at the bottom left to switch between English and Türkçe. English is the default. The app remembers your choice across restarts. FFmpeg diagnostics retain their original wording.
+Use the **Language** list at the bottom left to switch between English and Türkçe. English is the default. The app remembers your choice in `%APPDATA%\ts-converter\language.txt` and reloads it on the next start. FFmpeg diagnostics retain their original wording.
 
 ## Output formats
 
@@ -58,17 +57,17 @@ The table shows the encoders used by **Re-encode everything** and for incompatib
 
 - **FFmpeg unavailable:** Run `ffmpeg -version` and `ffprobe -version` in a new terminal. If you changed PATH, restart the app.
 - **Unknown encoder:** Run `ffmpeg -encoders` and check that the build includes the encoders listed above.
-- **Conversion failed:** Open **Log** in the left panel to review FFmpeg's output. Check free space, file permissions and whether another program has locked the destination. Logs may contain local file paths.
+- **Conversion failed:** Click **Log** in the left rail to review FFmpeg's output. Check free space, file permissions and whether another program has locked the destination. Logs may contain local file paths.
 
 ## Tests
 
-The tests generate short video and audio samples locally. They cover all five formats in both modes, decoding, mixed audio tracks, fallback, cancellation, existing files, Unicode paths and desktop workflows in both languages.
+The tests generate short video and audio samples locally with FFmpeg. They cover all five formats in both modes, decoding with error detection, mixed audio tracks, the fast to re-encode fallback, cancellation, existing files, Unicode paths, missing or broken inputs and bundled binary discovery.
 
 ```sh
-python -m unittest -v
+cargo test
 ```
 
-On a Linux machine without a desktop session, use `xvfb-run -a python3 -m unittest -v`. The suite requires Tkinter, FFmpeg, FFprobe and the encoders listed above.
+The suite needs FFmpeg and FFprobe with the encoders listed above on PATH.
 
 ## License
 
