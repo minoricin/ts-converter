@@ -6,16 +6,42 @@ permissions:
   contents: read
 
 jobs:
-  integration:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Install FFmpeg, Tk and the virtual display
+      - name: Install Rust
         run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Install FFmpeg
+        run: choco install ffmpeg --no-progress -y
+      - name: Build and test
+        run: |
+          cargo build --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        shell: pwsh
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install Rust and FFmpeg
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg python3-tk xvfb xauth
-      - name: Test the converter and desktop interface
-        run: xvfb-run -a /usr/bin/python3 -m unittest -v
+          sudo apt-get install -y --no-install-recommends ffmpeg libxkbcommon-dev \
+            libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev
+      - name: Build and test
+        run: |
+          cargo build --release
+          cargo test
